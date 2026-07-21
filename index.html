@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Procedural Planet — Raymarched Atmosphere</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  #ui {
+    position: fixed; top: 18px; left: 18px; z-index: 10;
+    color: #cfe8ff; user-select: none;
+  }
+  #ui h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; letter-spacing: .5px; }
+  #ui p  { font-size: 12px; margin: 0 0 14px; opacity: .65; max-width: 260px; line-height: 1.4; }
+  #reroll {
+    cursor: pointer; border: none; outline: none;
+    padding: 12px 22px; font-size: 14px; font-weight: 600; letter-spacing: .5px;
+    color: #051018; border-radius: 10px;
+    background: linear-gradient(135deg, #7fd4ff, #4aa8ff);
+    box-shadow: 0 6px 20px rgba(70,160,255,.35);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #reroll:hover  { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(70,160,255,.5); }
+  #reroll:active { transform: translateY(0); }
+  #seed { margin-top: 10px; font-size: 11px; opacity: .5; }
+</style>
+</head>
+<body>
+  <div id="ui">
+    <h1>◍ PROCEDURAL PLANET</h1>
+    <p>Drag to orbit · scroll to zoom. Raymarched atmosphere &amp; procedural mountainous terrain, dynamically lit.</p>
+    <button id="reroll">⟳ Re-roll Planet</button>
+    <div id="seed"></div>
+  </div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+const RADIUS = 5.0;      // planet sea-level radius baseline
+const ATMO   = 8.0;      // atmosphere shell radius
+
+// ---------------------------------------------------------------------------
+// Renderer / Scene / Camera
+// ---------------------------------------------------------------------------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 2000);
+camera.position.set(0, 3.5, 15);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 7;
+controls.maxDistance = 60;
+
+// ---------------------------------------------------------------------------
+// Starfield
+// ---------------------------------------------------------------------------
+(function stars() {
+  const N = 4000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(600);
+    pos.set([v.x, v.y, v.z], i * 3);
+    const c = 0.6 + Math.random() * 0.4;
+    const t = Math.random();
+    col.set([c * (0.8 + 0.2 * t), c * 0.9, c * (1.0 - 0.1 * t)], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const m = new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: false, vertexColors: true });
+  const p = new THREE.Points(g, m);
+  p.renderOrder = -1;
+  scene.add(p);
+})();
+
+// ---------------------------------------------------------------------------
+// Sun (visual disc + glow sprite)
+// ---------------------------------------------------------------------------
+const sunMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(14, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0xfff4d6 })
+);
+scene.add(sunMesh);
+
+function glowTexture() {
+  const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+  g.addColorStop(0.0, 'rgba(255,244,214,1)');
+  g.addColorStop(0.2, 'rgba(255,224,170,0.6)');
+  g.addColorStop(0.5, 'rgba(255,180,120,0.15)');
+  g.addColorStop(1.0, 'rgba(255,180,120,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(c);
+}
+const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true
+}));
+sunGlow.scale.setScalar(120);
+scene.add(sunGlow);
+
+// ---------------------------------------------------------------------------
+// Shared GLSL: noise
+// ---------------------------------------------------------------------------
+const NOISE_GLSL = /* glsl */`
+vec3 mod289(vec3 x){return x - floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x - floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314 * r;}
+float snoise(vec3 v){
+  const vec2 C = vec2(1.0/6.0, 1.0/3.0);
+  const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+  vec3 i  = floor(v + dot(v, C.yyy));
+  vec3 x0 = v - i + dot(i, C.xxx);
+  vec3 g = step(x0.yzx, x0.xyz);
+  vec3 l = 1.0 - g;
+  vec3 i1 = min(g.xyz, l.zxy);
+  vec3 i2 = max(g.xyz, l.zxy);
+  vec3 x1 = x0 - i1 + C.xxx;
+  vec3 x2 = x0 - i2 + C.yyy;
+  vec3 x3 = x0 - D.yyy;
+  i = mod289(i);
+  vec4 p = permute(permute(permute(
+             i.z + vec4(0.0, i1.z, i2.z, 1.0))
+           + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+           + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+  float n_ = 0.142857142857;
+  vec3 ns = n_ * D.wyz - D.xzx;
+  vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
+  vec4 x_ = floor(j * ns.z);
+  vec4 y_ = floor(j - 7.0 * x_);
+  vec4 x = x_ *ns.x + ns.yyyy;
+  vec4 y = y_ *ns.x + ns.yyyy;
+  vec4 h = 1.0 - abs(x) - abs(y);
+  vec4 b0 = vec4(x.xy, y.xy);
+  vec4 b1 = vec4(x.zw, y.zw);
+  vec4 s0 = floor(b0)*2.0 + 1.0;
+  vec4 s1 = floor(b1)*2.0 + 1.0;
+  vec4 sh = -step(h, vec4(0.0));
+  vec4 a0 = b0.xzyw + s0.xzyw*sh.xxyy;
+  vec4 a1 = b1.xzyw + s1.xzyw*sh.zzww;
+  vec3 p0 = vec3(a0.xy, h.x);
+  vec3 p1 = vec3(a0.zw, h.y);
+  vec3 p2 = vec3(a1.xy, h.z);
+  vec3 p3 = vec3(a1.zw, h.w);
+  vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+  p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+  vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0);
+  m = m * m;
+  return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
+}
+float fbm(vec3 p){
+  float amp=0.5, freq=1.0, sum=0.0;
+  for(int i=0;i<6;i++){ sum += amp*snoise(p*freq); freq*=2.0; amp*=0.5; }
+  return sum;
+}
+float ridged(vec3 p){
+  float amp=0.5, freq=1.0, sum=0.0;
+  for(int i=0;i<5;i++){ float n = 1.0 - abs(snoise(p*freq)); n*=n; sum += amp*n; freq*=2.0; amp*=0.5; }
+  return sum;
+}
+`;
+
+// ---------------------------------------------------------------------------
+// Planet material
+// ---------------------------------------------------------------------------
+const planetUniforms = {
+  uSeed:            { value: new THREE.Vector3() },
+  uNoiseScale:      { value: 1.6 },
+  uAmplitude:       { value: 1.0 },
+  uWaterLevel:      { value: 0.05 },
+  uMountainStrength:{ value: 0.7 },
+  uRadius:          { value: RADIUS },
+  uSunDir:          { value: new THREE.Vector3(1, 0.3, 0.5).normalize() },
+  uCameraPos:       { value: new THREE.Vector3() },
+  uAtmoColor:       { value: new THREE.Color(0.4, 0.6, 1.0) },
+  uDeep:            { value: new THREE.Color() },
+  uShallow:         { value: new THREE.Color() },
+  uSand:            { value: new THREE.Color() },
+  uGrass:           { value: new THREE.Color() },
+  uRock:            { value: new THREE.Color() },
+  uSnow:            { value: new THREE.Color() },
+};
+
+const planetVert = /* glsl */`
+${NOISE_GLSL}
+uniform vec3  uSeed;
+uniform float uNoiseScale, uAmplitude, uWaterLevel, uMountainStrength, uRadius;
+varying vec3  vNormalW, vWorldPos, vDirW;
+varying float vElev;
+
+float terrain(vec3 dir){
+  vec3 p = dir * uNoiseScale + uSeed;
+  float base = fbm(p);
+  float mnt  = ridged(p * 2.0 + uSeed * 1.7);
+  float land = smoothstep(uWaterLevel - 0.05, uWaterLevel + 0.3, base);
+  return base + mnt * uMountainStrength * land;
+}
+
+void main(){
+  vec3 dir = normalize(position);
+  float elev = terrain(dir);
+  float shaped = max(elev, uWaterLevel);          // flatten oceans
+  vec3 displaced = dir * (uRadius + shaped * uAmplitude);
+
+  // numerical normal via two tangent offsets
+  vec3 up = abs(dir.y) < 0.99 ? vec3(0.0,1.0,0.0) : vec3(1.0,0.0,0.0);
+  vec3 t  = normalize(cross(up, dir));
+  vec3 b  = normalize(cross(dir, t));
+  float e = 0.0015;
+  vec3 dA = normalize(dir + t * e);
+  vec3 dB = normalize(dir + b * e);
+  vec3 pA = dA * (uRadius + max(terrain(dA), uWaterLevel) * uAmplitude);
+  vec3 pB = dB * (uRadius + max(terrain(dB), uWaterLevel) * uAmplitude);
+  vec3 nrm = normalize(cross(pA - displaced, pB - displaced));
+  if(dot(nrm, dir) < 0.0) nrm = -nrm;
+
+  vElev     = elev;
+  vNormalW  = normalize(normalMatrix * nrm);
+  vDirW     = normalize(normalMatrix * dir);
+  vec4 wp   = modelMatrix * vec4(displaced, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const planetFrag = /* glsl */`
+uniform float uWaterLevel;
+uniform vec3  uSunDir, uCameraPos, uAtmoColor;
+uniform vec3  uDeep, uShallow, uSand, uGrass, uRock, uSnow;
+varying vec3  vNormalW, vWorldPos, vDirW;
+varying float vElev;
+
+void main(){
+  vec3 N = normalize(vNormalW);
+  vec3 sph = normalize(vDirW);
+  vec3 L = normalize(uSunDir);
+  vec3 V = normalize(uCameraPos - vWorldPos);
+  float amb = 0.06;
+
+  vec3 color;
+  if(vElev < uWaterLevel){
+    float depth = uWaterLevel - vElev;
+    vec3 wcol = mix(uShallow, uDeep, smoothstep(0.0, 0.25, depth));
+    float wd  = max(dot(sph, L), 0.0);
+    vec3 R = reflect(-L, sph);
+    float spec = pow(max(dot(R, V), 0.0), 60.0);
+    color  = wcol * (amb + wd);
+    color += vec3(1.0) * spec * wd * 0.8;
+    color += uAtmoColor * pow(1.0 - max(dot(sph, V), 0.0), 3.0) * wd * 0.35;
+  } else {
+    float h = vElev - uWaterLevel;
+    float steep = 1.0 - dot(N, sph);
+    vec3 c = uSand;
+    c = mix(c, uGrass, smoothstep(0.02, 0.12, h));
+    c = mix(c, uRock,  smoothstep(0.40, 0.75, h));
+    c = mix(c, uRock,  smoothstep(0.20, 0.50, steep));           // cliffs
+    float snow = smoothstep(0.85, 1.15, h) * (1.0 - smoothstep(0.30, 0.60, steep));
+    c = mix(c, uSnow, snow);
+
+    float diff = max(dot(N, L), 0.0);
+    color  = c * (amb + diff);
+    color += uAtmoColor * pow(1.0 - max(dot(N, V), 0.0), 3.0) * diff * 0.4;  // rim tint
+  }
+  gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+const planetMat = new THREE.ShaderMaterial({
+  uniforms: planetUniforms,
+  vertexShader: planetVert,
+  fragmentShader: planetFrag,
+});
+const planet = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 384, 192), planetMat);
+scene.add(planet);
+
+// ---------------------------------------------------------------------------
+// Atmosphere material (raymarched single-scattering)
+// ---------------------------------------------------------------------------
+const atmoUniforms = {
+  uCameraPos:       { value: new THREE.Vector3() },
+  uSunDir:          { value: planetUniforms.uSunDir.value },
+  uPlanetRadius:    { value: RADIUS },
+  uAtmoRadius:      { value: ATMO },
+  uScatterCoeffs:   { value: new THREE.Vector3(0.2, 0.5, 1.0) },
+  uDensityFalloff:  { value: 4.0 },
+  uSunIntensity:    { value: 22.0 },
+};
+
+const atmoVert = /* glsl */`
+varying vec3 vWorldPos;
+void main(){
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorldPos = wp.xyz;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const atmoFrag = /* glsl */`
+varying vec3 vWorldPos;
+uniform vec3  uCameraPos, uSunDir, uScatterCoeffs;
+uniform float uPlanetRadius, uAtmoRadius, uDensityFalloff, uSunIntensity;
+
+const int VIEW_STEPS = 12;
+const int OD_STEPS   = 8;
+
+// sphere at origin
+vec2 raySphere(vec3 ro, vec3 rd, float r){
+  float b = dot(ro, rd);
+  float c = dot(ro, ro) - r*r;
+  float d = b*b - c;
+  if(d < 0.0) return vec2(1e9, -1e9);
+  d = sqrt(d);
+  return vec2(-b - d, -b + d);
+}
+
+float densityAt(vec3 p){
+  float h = (length(p) - uPlanetRadius) / (uAtmoRadius - uPlanetRadius);
+  h = clamp(h, 0.0, 1.0);
+  return exp(-h * uDensityFalloff) * (1.0 - h);
+}
+
+float opticalDepth(vec3 ro, vec3 rd, float len){
+  float step = len / float(OD_STEPS);
+  vec3 p = ro + rd * step * 0.5;
+  float sum = 0.0;
+  for(int i = 0; i < OD_STEPS; i++){ sum += densityAt(p) * step; p += rd * step; }
+  return sum;
+}
+
+vec3 computeLight(vec3 start, vec3 rd, float rayLength){
+  float stepSize = rayLength / float(VIEW_STEPS - 1);
+  vec3 p = start;
+  vec3 inScatter = vec3(0.0);
+  for(int i = 0; i < VIEW_STEPS; i++){
+    // planet shadow check
+    vec2 sp = raySphere(p, uSunDir, uPlanetRadius);
+    float shadow = (sp.x > 0.0 && sp.y > sp.x) ? 0.0 : 1.0;
+
+    float sunLen = raySphere(p, uSunDir, uAtmoRadius).y;
+    float sunOD  = opticalDepth(p, uSunDir, sunLen);
+    float viewOD = opticalDepth(p, -rd, stepSize * float(i));
+    vec3  trans  = exp(-(sunOD + viewOD) * uScatterCoeffs);
+    float dens   = densityAt(p);
+    inScatter   += dens * trans * uScatterCoeffs * stepSize * shadow;
+    p += rd * stepSize;
+  }
+  // mild forward-scatter glow near the sun
+  float mu = max(dot(rd, uSunDir), 0.0);
+  float phase = 1.0 + pow(mu, 8.0) * 1.5;
+  return inScatter * uSunIntensity * phase;
+}
+
+void main(){
+  vec3 ro = uCameraPos;
+  vec3 rd = normalize(vWorldPos - uCameraPos);
+
+  vec2 atmo = raySphere(ro, rd, uAtmoRadius);
+  float dstToAtmo = max(atmo.x, 0.0);
+  float atmoFar   = atmo.y;
+
+  vec2 planetHit = raySphere(ro, rd, uPlanetRadius);
+  float dstToSurface = (planetHit.x > 0.0) ? planetHit.x : 1e9;
+
+  float through = min(atmoFar, dstToSurface) - dstToAtmo;
+  if(through <= 0.0) discard;
+
+  vec3 col = computeLight(ro + rd * dstToAtmo, rd, through);
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+const atmoMat = new THREE.ShaderMaterial({
+  uniforms: atmoUniforms,
+  vertexShader: atmoVert,
+  fragmentShader: atmoFrag,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  side: THREE.BackSide,
+  depthWrite: false,
+  depthTest: false,
+});
+const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(ATMO, 64, 64), atmoMat);
+atmosphere.renderOrder = 1;
+scene.add(atmosphere);
+
+// ---------------------------------------------------------------------------
+// Procedural re-roll
+// ---------------------------------------------------------------------------
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function generatePlanet() {
+  const seedId = Math.floor(Math.random() * 1e6);
+
+  // terrain params
+  planetUniforms.uSeed.value.set(rand(-100, 100), rand(-100, 100), rand(-100, 100));
+  planetUniforms.uNoiseScale.value       = rand(1.2, 2.4);
+  planetUniforms.uAmplitude.value        = rand(0.7, 1.3);
+  planetUniforms.uWaterLevel.value       = rand(-0.05, 0.22);
+  planetUniforms.uMountainStrength.value = rand(0.45, 1.0);
+
+  // adjust occluder radius to sea level
+  const sea = RADIUS + planetUniforms.uWaterLevel.value * planetUniforms.uAmplitude.value;
+  atmoUniforms.uPlanetRadius.value = sea;
+  planetUniforms.uRadius.value     = RADIUS;
+
+  // palette
+  const alien = Math.random() < 0.35;
+  const waterHue = alien ? Math.random() : rand(0.52, 0.62);
+  planetUniforms.uDeep.value.setHSL(waterHue, rand(0.6, 0.9), rand(0.10, 0.18));
+  planetUniforms.uShallow.value.setHSL((waterHue + 0.02) % 1, rand(0.5, 0.8), rand(0.32, 0.45));
+  const landHue = alien ? Math.random() : rand(0.20, 0.34);
+  planetUniforms.uSand.value.setHSL(rand(0.09, 0.14), rand(0.4, 0.6), rand(0.55, 0.70));
+  planetUniforms.uGrass.value.setHSL(landHue, rand(0.4, 0.7), rand(0.30, 0.45));
+  planetUniforms.uRock.value.setHSL(rand(0.04, 0.10), rand(0.15, 0.35), rand(0.24, 0.38));
+  planetUniforms.uSnow.value.setHSL(rand(0.5, 0.7), rand(0.0, 0.1), rand(0.86, 0.96));
+
+  // atmosphere scatter coefficients (wavelength-based, occasionally alien)
+  const strength = rand(0.8, 1.6);
+  let coeffs;
+  if (Math.random() < 0.30) {
+    coeffs = new THREE.Vector3(rand(0.2, 1.4), rand(0.2, 1.4), rand(0.2, 1.4)).multiplyScalar(strength);
+  } else {
+    const wr = rand(680, 720), wg = rand(540, 600), wb = rand(440, 480);
+    coeffs = new THREE.Vector3(
+      Math.pow(400 / wr, 4), Math.pow(400 / wg, 4), Math.pow(400 / wb, 4)
+    ).multiplyScalar(strength);
+  }
+  atmoUniforms.uScatterCoeffs.value.copy(coeffs);
+  atmoUniforms.uDensityFalloff.value = rand(3.0, 6.0);
+
+  // atmosphere tint used on planet rim (normalized hue of coeffs)
+  const atmoTint = coeffs.clone().normalize();
+  planetUniforms.uAtmoColor.value.setRGB(
+    0.3 + atmoTint.x, 0.3 + atmoTint.y, 0.3 + atmoTint.z
+  );
+
+  // sun direction
+  const dir = new THREE.Vector3(rand(-1, 1), rand(-0.35, 0.8), rand(-1, 1)).normalize();
+  planetUniforms.uSunDir.value.copy(dir);
+  atmoUniforms.uSunDir.value = planetUniforms.uSunDir.value;
+  const sunPos = dir.clone().multiplyScalar(320);
+  sunMesh.position.copy(sunPos);
+  sunGlow.position.copy(sunPos);
+
+  document.getElementById('seed').textContent =
+    `SEED #${seedId}${alien ? ' · exotic' : ''}`;
+}
+
+document.getElementById('reroll').addEventListener('click', generatePlanet);
+generatePlanet();
+
+// ---------------------------------------------------------------------------
+// Loop
+// ---------------------------------------------------------------------------
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+
+  planet.rotation.y += dt * 0.05;
+  controls.update();
+
+  planetUniforms.uCameraPos.value.copy(camera.position);
+  atmoUniforms.uCameraPos.value.copy(camera.position);
+
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
