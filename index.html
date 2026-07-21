@@ -1,38 +1,86 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Procedural Planet — Raymarched Atmosphere</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planet Forge — Procedural Worlds</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
-  #ui {
-    position: fixed; top: 18px; left: 18px; z-index: 10;
-    color: #cfe8ff; user-select: none;
-  }
-  #ui h1 { font-size: 15px; font-weight: 600; margin: 0 0 4px; letter-spacing: .5px; }
-  #ui p  { font-size: 12px; margin: 0 0 14px; opacity: .65; max-width: 260px; line-height: 1.4; }
-  #reroll {
-    cursor: pointer; border: none; outline: none;
-    padding: 12px 22px; font-size: 14px; font-weight: 600; letter-spacing: .5px;
-    color: #051018; border-radius: 10px;
-    background: linear-gradient(135deg, #7fd4ff, #4aa8ff);
-    box-shadow: 0 6px 20px rgba(70,160,255,.35);
-    transition: transform .12s ease, box-shadow .12s ease;
-  }
-  #reroll:hover  { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(70,160,255,.5); }
-  #reroll:active { transform: translateY(0); }
-  #seed { margin-top: 10px; font-size: 11px; opacity: .5; }
-</style>
-</head>
-<body>
-  <div id="ui">
-    <h1>◍ PROCEDURAL PLANET</h1>
-    <p>Drag to orbit · scroll to zoom. Raymarched atmosphere &amp; procedural mountainous terrain, dynamically lit.</p>
-    <button id="reroll">⟳ Re-roll Planet</button>
-    <div id="seed"></div>
-  </div>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #02040a; }
+  body { font-family: 'Rajdhani', sans-serif; color: #cfe9ff; }
+  #scene { position: fixed; inset: 0; cursor: grab; animation: fadein 1.6s ease-out; }
+  #scene:active { cursor: grabbing; }
+  @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 
+  .vignette {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,5,0.55) 100%);
+  }
+
+  .panel {
+    position: fixed; z-index: 10;
+    background: rgba(7, 12, 20, 0.55);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border: 1px solid rgba(110, 190, 255, 0.16);
+    border-radius: 14px;
+    box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(160, 220, 255, 0.08);
+  }
+
+  #info { top: 22px; left: 22px; padding: 16px 22px 14px; }
+  #info h1 {
+    font-family: 'Orbitron', sans-serif; font-size: 15px; font-weight: 900;
+    letter-spacing: 6px; color: #eaf6ff;
+    text-shadow: 0 0 18px rgba(90, 190, 255, 0.6);
+  }
+  #info h1 span { color: #6fc6ff; }
+  #pname {
+    font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 700;
+    letter-spacing: 2px; margin-top: 10px; color: #8fd8ff;
+  }
+  #pclass { font-size: 13px; letter-spacing: 1.5px; margin-top: 3px; color: rgba(190, 225, 255, 0.65); text-transform: uppercase; }
+
+  #controls {
+    bottom: 24px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 20px; padding: 14px 22px;
+    flex-wrap: wrap; justify-content: center; max-width: 94vw;
+  }
+
+  #reroll {
+    font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 700;
+    letter-spacing: 3px; color: #06121f;
+    background: linear-gradient(135deg, #9be0ff 0%, #4fb2ff 55%, #2f7fe0 100%);
+    border: none; border-radius: 9px; padding: 13px 26px; cursor: pointer;
+    box-shadow: 0 0 22px rgba(80, 180, 255, 0.45), inset 0 1px 0 rgba(255,255,255,0.5);
+    transition: transform 0.12s ease, box-shadow 0.25s ease, filter 0.2s ease;
+  }
+  #reroll:hover { box-shadow: 0 0 38px rgba(110, 200, 255, 0.8), inset 0 1px 0 rgba(255,255,255,0.6); filter: brightness(1.08); }
+  #reroll:active { transform: scale(0.94); }
+
+  .ctl { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(190,225,255,0.8); }
+  .ctl input[type="range"] {
+    -webkit-appearance: none; appearance: none; width: 130px; height: 4px; border-radius: 2px;
+    background: linear-gradient(90deg, #1b3a5e, #6fc6ff, #1b3a5e); outline: none; cursor: pointer;
+  }
+  .ctl input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 14px; height: 14px; border-radius: 50%;
+    background: #ffe9b0; box-shadow: 0 0 12px rgba(255, 220, 140, 0.9); cursor: pointer;
+  }
+  .ctl input[type="range"]::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; border: none;
+    background: #ffe9b0; box-shadow: 0 0 12px rgba(255, 220, 140, 0.9); cursor: pointer;
+  }
+  .ctl input[type="checkbox"] { accent-color: #4fb2ff; width: 15px; height: 15px; cursor: pointer; }
+  .divider { width: 1px; height: 26px; background: rgba(110,190,255,0.18); }
+
+  #hint {
+    position: fixed; bottom: 24px; right: 24px; z-index: 10;
+    font-size: 12px; letter-spacing: 1.5px; color: rgba(160, 205, 245, 0.45);
+    text-transform: uppercase; text-align: right; pointer-events: none;
+  }
+  @media (max-width: 760px) { #hint { display: none; } #info { padding: 12px 16px; } }
+</style>
 <script type="importmap">
 {
   "imports": {
@@ -41,100 +89,98 @@
   }
 }
 </script>
+</head>
+<body>
+<div id="scene"></div>
+<div class="vignette"></div>
+
+<div class="panel" id="info">
+  <h1>PLANET <span>FORGE</span></h1>
+  <div id="pname">—</div>
+  <div id="pclass">—</div>
+</div>
+
+<div class="panel" id="controls">
+  <button id="reroll">&#10227; RE-ROLL PLANET</button>
+  <div class="divider"></div>
+  <label class="ctl">Sun
+    <input type="range" id="sunSlider" min="0" max="6.2832" step="0.005" value="0.9">
+  </label>
+  <label class="ctl"><input type="checkbox" id="autoSun" checked> Orbit Sun</label>
+  <label class="ctl"><input type="checkbox" id="autoCam" checked> Drift Cam</label>
+</div>
+
+<div id="hint">drag &mdash; orbit &nbsp;&middot;&nbsp; wheel &mdash; zoom &nbsp;&middot;&nbsp; R &mdash; re-roll</div>
 
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-const RADIUS = 5.0;      // planet sea-level radius baseline
-const ATMO   = 8.0;      // atmosphere shell radius
+/* ============================================================
+   RANDOM PLANET PARAMETERS
+============================================================ */
+const NUM_KEYS = ['amp','freq','mountAmp','contFreq','landShift','snowLine','iceLat',
+                  'bump','cloudFreq','cover','atmoH','atmoIntensity','mie','cloudOpacity'];
+const COL_KEYS = ['deep','shallow','beach','low','mid','rock','snow','atmo','cloud','sun'];
+const R = Math.random;
 
-// ---------------------------------------------------------------------------
-// Renderer / Scene / Camera
-// ---------------------------------------------------------------------------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-document.body.appendChild(renderer.domElement);
-
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 2000);
-camera.position.set(0, 3.5, 15);
-
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.minDistance = 7;
-controls.maxDistance = 60;
-
-// ---------------------------------------------------------------------------
-// Starfield
-// ---------------------------------------------------------------------------
-(function stars() {
-  const N = 4000, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
-  for (let i = 0; i < N; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(600);
-    pos.set([v.x, v.y, v.z], i * 3);
-    const c = 0.6 + Math.random() * 0.4;
-    const t = Math.random();
-    col.set([c * (0.8 + 0.2 * t), c * 0.9, c * (1.0 - 0.1 * t)], i * 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const m = new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: false, vertexColors: true });
-  const p = new THREE.Points(g, m);
-  p.renderOrder = -1;
-  scene.add(p);
-})();
-
-// ---------------------------------------------------------------------------
-// Sun (visual disc + glow sprite)
-// ---------------------------------------------------------------------------
-const sunMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(14, 32, 32),
-  new THREE.MeshBasicMaterial({ color: 0xfff4d6 })
-);
-scene.add(sunMesh);
-
-function glowTexture() {
-  const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
-  g.addColorStop(0.0, 'rgba(255,244,214,1)');
-  g.addColorStop(0.2, 'rgba(255,224,170,0.6)');
-  g.addColorStop(0.5, 'rgba(255,180,120,0.15)');
-  g.addColorStop(1.0, 'rgba(255,180,120,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
-  return new THREE.CanvasTexture(c);
+function randomParams() {
+  const waterH = 0.45 + R() * 0.28;
+  const landH  = R();
+  const atmoH  = (waterH + (R() * 0.22 - 0.11) + 1) % 1;
+  const p = {
+    amp:          0.09 + R() * 0.06,      // terrain displacement scale (exaggerated)
+    freq:         1.1  + R() * 1.3,
+    mountAmp:     0.9  + R() * 0.8,       // mountain exaggeration
+    contFreq:     0.45 + R() * 0.5,
+    landShift:   -0.12 + R() * 0.24,      // ocean vs land coverage
+    snowLine:     0.55 + R() * 0.5,
+    iceLat:       0.55 + R() * 0.35,
+    bump:         0.8  + R() * 1.2,
+    cloudFreq:    2.2  + R() * 2.5,
+    cover:        0.32 + R() * 0.28,
+    atmoH:        0.025 + R() * 0.03,     // atmosphere scale height
+    atmoIntensity:1.7  + R() * 1.5,
+    mie:          1.5  + R() * 3.0,       // forward-scatter glow near sun
+    cloudOpacity: 0.55 + R() * 0.3,
+    seed:      new THREE.Vector3(R()*120, R()*120, R()*120),
+    cloudSeed: new THREE.Vector3(R()*40,  R()*40,  R()*40),
+    deep:    new THREE.Color().setHSL(waterH, 0.78, 0.10),
+    shallow: new THREE.Color().setHSL((waterH + 0.045) % 1, 0.65, 0.32),
+    beach:   new THREE.Color().setHSL(0.09 + R() * 0.04, 0.45, 0.42),
+    low:     new THREE.Color().setHSL(landH, 0.45, 0.27),
+    mid:     new THREE.Color().setHSL((landH + 0.06) % 1, 0.38, 0.19),
+    rock:    new THREE.Color().setHSL(0.07, 0.10 + R() * 0.12, 0.30),
+    snow:    new THREE.Color().setHSL(0.55, 0.15, 0.90),
+    atmo:    new THREE.Color().setHSL(atmoH, 0.75, 0.56),
+    cloud:   new THREE.Color().setHSL(atmoH, 0.20, 0.93),
+    sun:     new THREE.Color().setHSL(0.05 + R() * 0.09, 0.25 + R() * 0.45, 0.80),
+  };
+  return p;
 }
-const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true
-}));
-sunGlow.scale.setScalar(120);
-scene.add(sunGlow);
 
-// ---------------------------------------------------------------------------
-// Shared GLSL: noise
-// ---------------------------------------------------------------------------
-const NOISE_GLSL = /* glsl */`
-vec3 mod289(vec3 x){return x - floor(x*(1.0/289.0))*289.0;}
-vec4 mod289(vec4 x){return x - floor(x*(1.0/289.0))*289.0;}
-vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
-vec4 taylorInvSqrt(vec4 r){return 1.79284291400159 - 0.85373472095314 * r;}
+let cur = randomParams();
+let target = cur;
+
+/* ============================================================
+   GLSL — SIMPLEX NOISE + fBm (shared chunk)
+============================================================ */
+const NOISE = /* glsl */`
+vec3 mod289(vec3 x){ return x - floor(x * (1.0/289.0)) * 289.0; }
+vec4 mod289(vec4 x){ return x - floor(x * (1.0/289.0)) * 289.0; }
+vec4 permute(vec4 x){ return mod289(((x*34.0)+1.0)*x); }
+vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
 float snoise(vec3 v){
   const vec2 C = vec2(1.0/6.0, 1.0/3.0);
   const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
   vec3 i  = floor(v + dot(v, C.yyy));
   vec3 x0 = v - i + dot(i, C.xxx);
-  vec3 g = step(x0.yzx, x0.xyz);
-  vec3 l = 1.0 - g;
+  vec3 g  = step(x0.yzx, x0.xyz);
+  vec3 l  = 1.0 - g;
   vec3 i1 = min(g.xyz, l.zxy);
   vec3 i2 = max(g.xyz, l.zxy);
   vec3 x1 = x0 - i1 + C.xxx;
@@ -142,16 +188,16 @@ float snoise(vec3 v){
   vec3 x3 = x0 - D.yyy;
   i = mod289(i);
   vec4 p = permute(permute(permute(
-             i.z + vec4(0.0, i1.z, i2.z, 1.0))
-           + i.y + vec4(0.0, i1.y, i2.y, 1.0))
-           + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+            i.z + vec4(0.0, i1.z, i2.z, 1.0))
+          + i.y + vec4(0.0, i1.y, i2.y, 1.0))
+          + i.x + vec4(0.0, i1.x, i2.x, 1.0));
   float n_ = 0.142857142857;
   vec3 ns = n_ * D.wyz - D.xzx;
   vec4 j = p - 49.0 * floor(p * ns.z * ns.z);
   vec4 x_ = floor(j * ns.z);
   vec4 y_ = floor(j - 7.0 * x_);
-  vec4 x = x_ *ns.x + ns.yyyy;
-  vec4 y = y_ *ns.x + ns.yyyy;
+  vec4 x = x_ * ns.x + ns.yyyy;
+  vec4 y = y_ * ns.x + ns.yyyy;
   vec4 h = 1.0 - abs(x) - abs(y);
   vec4 b0 = vec4(x.xy, y.xy);
   vec4 b1 = vec4(x.zw, y.zw);
@@ -170,330 +216,501 @@ float snoise(vec3 v){
   m = m * m;
   return 42.0 * dot(m*m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
 }
-float fbm(vec3 p){
-  float amp=0.5, freq=1.0, sum=0.0;
-  for(int i=0;i<6;i++){ sum += amp*snoise(p*freq); freq*=2.0; amp*=0.5; }
-  return sum;
-}
-float ridged(vec3 p){
-  float amp=0.5, freq=1.0, sum=0.0;
-  for(int i=0;i<5;i++){ float n = 1.0 - abs(snoise(p*freq)); n*=n; sum += amp*n; freq*=2.0; amp*=0.5; }
-  return sum;
+float fbm3(vec3 p){ float v=0.0; float a=0.5;
+  for(int i=0;i<3;i++){ v+=a*snoise(p); p=p*2.03+vec3(17.3,11.1,7.7); a*=0.5; } return v; }
+float fbm4(vec3 p){ float v=0.0; float a=0.5;
+  for(int i=0;i<4;i++){ v+=a*snoise(p); p=p*2.03+vec3(17.3,11.1,7.7); a*=0.5; } return v; }
+float fbm5(vec3 p){ float v=0.0; float a=0.5;
+  for(int i=0;i<5;i++){ v+=a*snoise(p); p=p*2.03+vec3(17.3,11.1,7.7); a*=0.5; } return v; }
+float ridged5(vec3 p){ float v=0.0; float a=0.5;
+  for(int i=0;i<5;i++){ float n=1.0-abs(snoise(p)); v+=a*n*n; p=p*2.11+vec3(9.2,4.4,2.8); a*=0.5; } return v; }
+`;
+
+const TERRAIN_FN = /* glsl */`
+uniform float uAmp, uFreq, uMountAmp, uContFreq, uLandShift;
+uniform vec3 uSeed;
+float terrainH(vec3 n){
+  vec3 sp = n * uFreq + uSeed;
+  float cont  = fbm5(sp * uContFreq);
+  float land  = smoothstep(-0.10 + uLandShift, 0.22 + uLandShift, cont);
+  float mm    = fbm4(sp * 0.85 + vec3(5.2, 3.1, 8.7));
+  float mMask = smoothstep(0.05, 0.65, mm) * land;
+  float rid   = ridged5(sp * 1.9 + vec3(11.0, 3.0, 7.0));
+  float hills = fbm4(sp * 3.1 + vec3(7.7, 2.3, 5.1));
+  float h = cont * 0.55 + hills * 0.10 * land + rid * mMask * uMountAmp;
+  return min(h, 1.85);
 }
 `;
 
-// ---------------------------------------------------------------------------
-// Planet material
-// ---------------------------------------------------------------------------
-const planetUniforms = {
-  uSeed:            { value: new THREE.Vector3() },
-  uNoiseScale:      { value: 1.6 },
-  uAmplitude:       { value: 1.0 },
-  uWaterLevel:      { value: 0.05 },
-  uMountainStrength:{ value: 0.7 },
-  uRadius:          { value: RADIUS },
-  uSunDir:          { value: new THREE.Vector3(1, 0.3, 0.5).normalize() },
-  uCameraPos:       { value: new THREE.Vector3() },
-  uAtmoColor:       { value: new THREE.Color(0.4, 0.6, 1.0) },
-  uDeep:            { value: new THREE.Color() },
-  uShallow:         { value: new THREE.Color() },
-  uSand:            { value: new THREE.Color() },
-  uGrass:           { value: new THREE.Color() },
-  uRock:            { value: new THREE.Color() },
-  uSnow:            { value: new THREE.Color() },
-};
+/* ============================================================
+   RENDERER / SCENE / CAMERA
+============================================================ */
+const container = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+const DPR = Math.min(window.devicePixelRatio, 2);
+renderer.setPixelRatio(DPR);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.setClearColor(0x02040a, 1);
+container.appendChild(renderer.domElement);
 
-const planetVert = /* glsl */`
-${NOISE_GLSL}
-uniform vec3  uSeed;
-uniform float uNoiseScale, uAmplitude, uWaterLevel, uMountainStrength, uRadius;
-varying vec3  vNormalW, vWorldPos, vDirW;
-varying float vElev;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.05, 600);
+camera.position.set(2.7, 1.5, 3.5);
 
-float terrain(vec3 dir){
-  vec3 p = dir * uNoiseScale + uSeed;
-  float base = fbm(p);
-  float mnt  = ridged(p * 2.0 + uSeed * 1.7);
-  float land = smoothstep(uWaterLevel - 0.05, uWaterLevel + 0.3, base);
-  return base + mnt * uMountainStrength * land;
-}
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.minDistance = 1.75;
+controls.maxDistance = 25;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.25;
 
-void main(){
-  vec3 dir = normalize(position);
-  float elev = terrain(dir);
-  float shaped = max(elev, uWaterLevel);          // flatten oceans
-  vec3 displaced = dir * (uRadius + shaped * uAmplitude);
+const sunDir = new THREE.Vector3(1, 0.25, 0.4).normalize();
 
-  // numerical normal via two tangent offsets
-  vec3 up = abs(dir.y) < 0.99 ? vec3(0.0,1.0,0.0) : vec3(1.0,0.0,0.0);
-  vec3 t  = normalize(cross(up, dir));
-  vec3 b  = normalize(cross(dir, t));
-  float e = 0.0015;
-  vec3 dA = normalize(dir + t * e);
-  vec3 dB = normalize(dir + b * e);
-  vec3 pA = dA * (uRadius + max(terrain(dA), uWaterLevel) * uAmplitude);
-  vec3 pB = dB * (uRadius + max(terrain(dB), uWaterLevel) * uAmplitude);
-  vec3 nrm = normalize(cross(pA - displaced, pB - displaced));
-  if(dot(nrm, dir) < 0.0) nrm = -nrm;
-
-  vElev     = elev;
-  vNormalW  = normalize(normalMatrix * nrm);
-  vDirW     = normalize(normalMatrix * dir);
-  vec4 wp   = modelMatrix * vec4(displaced, 1.0);
-  vWorldPos = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-
-const planetFrag = /* glsl */`
-uniform float uWaterLevel;
-uniform vec3  uSunDir, uCameraPos, uAtmoColor;
-uniform vec3  uDeep, uShallow, uSand, uGrass, uRock, uSnow;
-varying vec3  vNormalW, vWorldPos, vDirW;
-varying float vElev;
-
-void main(){
-  vec3 N = normalize(vNormalW);
-  vec3 sph = normalize(vDirW);
-  vec3 L = normalize(uSunDir);
-  vec3 V = normalize(uCameraPos - vWorldPos);
-  float amb = 0.06;
-
-  vec3 color;
-  if(vElev < uWaterLevel){
-    float depth = uWaterLevel - vElev;
-    vec3 wcol = mix(uShallow, uDeep, smoothstep(0.0, 0.25, depth));
-    float wd  = max(dot(sph, L), 0.0);
-    vec3 R = reflect(-L, sph);
-    float spec = pow(max(dot(R, V), 0.0), 60.0);
-    color  = wcol * (amb + wd);
-    color += vec3(1.0) * spec * wd * 0.8;
-    color += uAtmoColor * pow(1.0 - max(dot(sph, V), 0.0), 3.0) * wd * 0.35;
-  } else {
-    float h = vElev - uWaterLevel;
-    float steep = 1.0 - dot(N, sph);
-    vec3 c = uSand;
-    c = mix(c, uGrass, smoothstep(0.02, 0.12, h));
-    c = mix(c, uRock,  smoothstep(0.40, 0.75, h));
-    c = mix(c, uRock,  smoothstep(0.20, 0.50, steep));           // cliffs
-    float snow = smoothstep(0.85, 1.15, h) * (1.0 - smoothstep(0.30, 0.60, steep));
-    c = mix(c, uSnow, snow);
-
-    float diff = max(dot(N, L), 0.0);
-    color  = c * (amb + diff);
-    color += uAtmoColor * pow(1.0 - max(dot(N, V), 0.0), 3.0) * diff * 0.4;  // rim tint
-  }
-  gl_FragColor = vec4(color, 1.0);
-}
-`;
-
+/* ============================================================
+   PLANET
+============================================================ */
 const planetMat = new THREE.ShaderMaterial({
-  uniforms: planetUniforms,
-  vertexShader: planetVert,
-  fragmentShader: planetFrag,
+  uniforms: {
+    uAmp:{value:0}, uFreq:{value:0}, uMountAmp:{value:0}, uContFreq:{value:0}, uLandShift:{value:0},
+    uSeed:{value:cur.seed}, uSunDir:{value:sunDir}, uSunColor:{value:cur.sun}, uAtmoCol:{value:cur.atmo},
+    uDeep:{value:cur.deep}, uShallow:{value:cur.shallow}, uBeach:{value:cur.beach},
+    uLow:{value:cur.low}, uMid:{value:cur.mid}, uRock:{value:cur.rock}, uSnow:{value:cur.snow},
+    uSnowLine:{value:0}, uIceLat:{value:0}, uBump:{value:0}, uTime:{value:0},
+    uCloudFreq:{value:0}, uCloudSeed:{value:cur.cloudSeed}, uCloudRot:{value:0}, uCover:{value:0},
+  },
+  vertexShader: NOISE + TERRAIN_FN + /* glsl */`
+    varying vec3 vN; varying vec3 vPos; varying vec3 vObj; varying float vH;
+    void main(){
+      vec3 n = normalize(position);
+      float h = terrainH(n);
+      vec3 p0 = n * (1.0 + h * uAmp);
+      vec3 up = abs(n.y) > 0.98 ? vec3(1.0,0.0,0.0) : vec3(0.0,1.0,0.0);
+      vec3 t1 = normalize(cross(up, n));
+      vec3 t2 = normalize(cross(n, t1));
+      float e = 0.0028;
+      vec3 n1 = normalize(n + t1 * e);
+      vec3 n2 = normalize(n + t2 * e);
+      vec3 p1 = n1 * (1.0 + terrainH(n1) * uAmp);
+      vec3 p2 = n2 * (1.0 + terrainH(n2) * uAmp);
+      vec3 nrm = normalize(cross(p1 - p0, p2 - p0));
+      nrm *= (dot(nrm, n) >= 0.0) ? 1.0 : -1.0;
+      vN = normalize(mat3(modelMatrix) * nrm);
+      vec4 wp = modelMatrix * vec4(p0, 1.0);
+      vPos = wp.xyz; vObj = n; vH = h;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: NOISE + /* glsl */`
+    uniform vec3 uSunDir, uSunColor, uAtmoCol;
+    uniform vec3 uDeep, uShallow, uBeach, uLow, uMid, uRock, uSnow;
+    uniform vec3 uSeed, uCloudSeed;
+    uniform float uSnowLine, uIceLat, uBump, uTime, uCloudFreq, uCloudRot, uCover, uFreq;
+    varying vec3 vN; varying vec3 vPos; varying vec3 vObj; varying float vH;
+    vec3 rotY(vec3 p, float a){
+      float c = cos(a), s = sin(a);
+      return vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z);
+    }
+    void main(){
+      vec3 n = normalize(vObj);
+      vec3 N = normalize(vN);
+      vec3 V = normalize(cameraPosition - vPos);
+      vec3 L = normalize(uSunDir);
+      float h = vH;
+
+      // --- detail bump (high-frequency normal perturbation) ---
+      vec3 up = abs(n.y) > 0.98 ? vec3(1.0,0.0,0.0) : vec3(0.0,1.0,0.0);
+      vec3 t1 = normalize(cross(up, n));
+      vec3 t2 = normalize(cross(n, t1));
+      float e = 0.006;
+      float bf = uFreq * 6.5;
+      vec3 bo = uSeed.zxy * 1.31;
+      float d0 = fbm3(n * bf + bo);
+      float dx = fbm3(normalize(n + t1*e) * bf + bo);
+      float dy = fbm3(normalize(n + t2*e) * bf + bo);
+      float landM  = smoothstep(-0.004, 0.01, h);
+      float waterM = 1.0 - landM;
+      N = normalize(N - ((dx-d0)*t1 + (dy-d0)*t2) * uBump * mix(0.12, 1.0, landM));
+
+      float slope = 1.0 - clamp(dot(N, n), 0.0, 1.0);
+      float lat   = abs(n.y);
+
+      // --- albedo: ocean -> beach -> lowlands -> highlands -> rock -> snow ---
+      vec3 col = mix(uDeep, uShallow, smoothstep(-0.32, -0.01, h));
+      vec3 land = uBeach;
+      land = mix(land, uLow,  smoothstep(0.015, 0.10, h));
+      land = mix(land, uMid,  smoothstep(0.10, 0.45, h));
+      land = mix(land, uRock, smoothstep(0.40, 0.85, h + slope*1.4));
+      land = mix(land, uSnow, smoothstep(uSnowLine, uSnowLine + 0.22, h + lat*0.30 - slope*0.6));
+      col = mix(col, land, landM);
+      float cap = smoothstep(uIceLat - 0.05, uIceLat + 0.07, lat + fbm3(n*6.0 + uSeed)*0.05);
+      col = mix(col, uSnow, cap);
+      col *= 0.93 + 0.07 * fbm3(n*11.0 + uSeed.yxz);
+
+      // --- lighting ---
+      float ndl  = dot(N, L);
+      float day  = smoothstep(-0.15, 0.30, ndl);
+      float diff = max(ndl, 0.0);
+      vec3 ambient = uAtmoCol * (0.05 + 0.08 * clamp((ndl + 0.4) / 1.4, 0.0, 1.0));
+      vec3 lit = col * (ambient + uSunColor * diff * 1.25);
+
+      // --- ocean sun-glint + fresnel sheen ---
+      vec3 hv = normalize(L + V);
+      float spec = pow(max(dot(N, hv), 0.0), 140.0) * waterM * day;
+      lit += uSunColor * spec * 1.5;
+      float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+      lit += uAtmoCol * fres * (waterM * 0.30 + 0.10) * (0.2 + 0.8 * day);
+
+      // --- cloud shadows (sampling identical to the cloud layer) ---
+      vec3 cn = rotY(n, -uCloudRot);
+      float cl = fbm4(cn * uCloudFreq + uCloudSeed + vec3(uTime*0.012, 0.0, uTime*0.006));
+      lit *= 1.0 - smoothstep(uCover + 0.02, uCover + 0.30, cl) * 0.42 * day;
+
+      gl_FragColor = vec4(lit, 1.0);
+    }
+  `,
 });
-const planet = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 384, 192), planetMat);
+const planet = new THREE.Mesh(new THREE.SphereGeometry(1, 256, 192), planetMat);
 scene.add(planet);
 
-// ---------------------------------------------------------------------------
-// Atmosphere material (raymarched single-scattering)
-// ---------------------------------------------------------------------------
-const atmoUniforms = {
-  uCameraPos:       { value: new THREE.Vector3() },
-  uSunDir:          { value: planetUniforms.uSunDir.value },
-  uPlanetRadius:    { value: RADIUS },
-  uAtmoRadius:      { value: ATMO },
-  uScatterCoeffs:   { value: new THREE.Vector3(0.2, 0.5, 1.0) },
-  uDensityFalloff:  { value: 4.0 },
-  uSunIntensity:    { value: 22.0 },
-};
+/* ============================================================
+   CLOUD LAYER
+============================================================ */
+const cloudMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uSunDir:{value:sunDir}, uSunColor:{value:cur.sun}, uCloudCol:{value:cur.cloud},
+    uCloudSeed:{value:cur.cloudSeed}, uCloudFreq:{value:0}, uCover:{value:0},
+    uTime:{value:0}, uOpacity:{value:0}, uCloudR:{value:1.1},
+  },
+  transparent: true, depthWrite: false,
+  vertexShader: /* glsl */`
+    uniform float uCloudR;
+    varying vec3 vObj; varying vec3 vPos;
+    void main(){
+      vObj = normalize(position);
+      vec4 wp = modelMatrix * vec4(position * uCloudR, 1.0);
+      vPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: NOISE + /* glsl */`
+    uniform vec3 uSunDir, uSunColor, uCloudCol, uCloudSeed;
+    uniform float uCloudFreq, uCover, uTime, uOpacity;
+    varying vec3 vObj; varying vec3 vPos;
+    void main(){
+      vec3 n = normalize(vObj);
+      float c = fbm4(n * uCloudFreq + uCloudSeed + vec3(uTime*0.012, 0.0, uTime*0.006));
+      float cov = smoothstep(uCover, uCover + 0.32, c);
+      if (cov < 0.004) discard;
+      vec3 L = normalize(uSunDir);
+      vec3 V = normalize(cameraPosition - vPos);
+      float ndl = dot(n, L);
+      float day = smoothstep(-0.18, 0.32, ndl);
+      float d = max(ndl, 0.0);
+      float thick = smoothstep(uCover, uCover + 0.5, c);
+      vec3 col = uCloudCol * (0.04 + day * (0.25 + 1.05 * pow(d, 0.75)));
+      col += uSunColor * pow(max(dot(V, -L), 0.0), 6.0) * 0.25 * day;
+      col *= 0.82 + 0.18 * thick;
+      float alpha = cov * uOpacity * (0.25 + 0.75 * day);
+      gl_FragColor = vec4(col, alpha);
+    }
+  `,
+});
+const clouds = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), cloudMat);
+clouds.renderOrder = 2;
+scene.add(clouds);
 
-const atmoVert = /* glsl */`
-varying vec3 vWorldPos;
-void main(){
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-
-const atmoFrag = /* glsl */`
-varying vec3 vWorldPos;
-uniform vec3  uCameraPos, uSunDir, uScatterCoeffs;
-uniform float uPlanetRadius, uAtmoRadius, uDensityFalloff, uSunIntensity;
-
-const int VIEW_STEPS = 12;
-const int OD_STEPS   = 8;
-
-// sphere at origin
-vec2 raySphere(vec3 ro, vec3 rd, float r){
-  float b = dot(ro, rd);
-  float c = dot(ro, ro) - r*r;
-  float d = b*b - c;
-  if(d < 0.0) return vec2(1e9, -1e9);
-  d = sqrt(d);
-  return vec2(-b - d, -b + d);
-}
-
-float densityAt(vec3 p){
-  float h = (length(p) - uPlanetRadius) / (uAtmoRadius - uPlanetRadius);
-  h = clamp(h, 0.0, 1.0);
-  return exp(-h * uDensityFalloff) * (1.0 - h);
-}
-
-float opticalDepth(vec3 ro, vec3 rd, float len){
-  float step = len / float(OD_STEPS);
-  vec3 p = ro + rd * step * 0.5;
-  float sum = 0.0;
-  for(int i = 0; i < OD_STEPS; i++){ sum += densityAt(p) * step; p += rd * step; }
-  return sum;
-}
-
-vec3 computeLight(vec3 start, vec3 rd, float rayLength){
-  float stepSize = rayLength / float(VIEW_STEPS - 1);
-  vec3 p = start;
-  vec3 inScatter = vec3(0.0);
-  for(int i = 0; i < VIEW_STEPS; i++){
-    // planet shadow check
-    vec2 sp = raySphere(p, uSunDir, uPlanetRadius);
-    float shadow = (sp.x > 0.0 && sp.y > sp.x) ? 0.0 : 1.0;
-
-    float sunLen = raySphere(p, uSunDir, uAtmoRadius).y;
-    float sunOD  = opticalDepth(p, uSunDir, sunLen);
-    float viewOD = opticalDepth(p, -rd, stepSize * float(i));
-    vec3  trans  = exp(-(sunOD + viewOD) * uScatterCoeffs);
-    float dens   = densityAt(p);
-    inScatter   += dens * trans * uScatterCoeffs * stepSize * shadow;
-    p += rd * stepSize;
-  }
-  // mild forward-scatter glow near the sun
-  float mu = max(dot(rd, uSunDir), 0.0);
-  float phase = 1.0 + pow(mu, 8.0) * 1.5;
-  return inScatter * uSunIntensity * phase;
-}
-
-void main(){
-  vec3 ro = uCameraPos;
-  vec3 rd = normalize(vWorldPos - uCameraPos);
-
-  vec2 atmo = raySphere(ro, rd, uAtmoRadius);
-  float dstToAtmo = max(atmo.x, 0.0);
-  float atmoFar   = atmo.y;
-
-  vec2 planetHit = raySphere(ro, rd, uPlanetRadius);
-  float dstToSurface = (planetHit.x > 0.0) ? planetHit.x : 1e9;
-
-  float through = min(atmoFar, dstToSurface) - dstToAtmo;
-  if(through <= 0.0) discard;
-
-  vec3 col = computeLight(ro + rd * dstToAtmo, rd, through);
-  gl_FragColor = vec4(col, 1.0);
-}
-`;
-
+/* ============================================================
+   RAYMARCHED ATMOSPHERE
+============================================================ */
+const ATMO_R = 1.35;
 const atmoMat = new THREE.ShaderMaterial({
-  uniforms: atmoUniforms,
-  vertexShader: atmoVert,
-  fragmentShader: atmoFrag,
-  transparent: true,
-  blending: THREE.AdditiveBlending,
-  side: THREE.BackSide,
-  depthWrite: false,
-  depthTest: false,
+  uniforms: {
+    uSunDir:{value:sunDir}, uAtmoCol:{value:cur.atmo}, uSunColor:{value:cur.sun},
+    uPlanetR:{value:1.05}, uScaleH:{value:0.04}, uIntensity:{value:2.2}, uMie:{value:2.0},
+  },
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+  vertexShader: /* glsl */`
+    varying vec3 vPos;
+    void main(){
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: /* glsl */`
+    uniform vec3 uSunDir, uAtmoCol, uSunColor;
+    uniform float uPlanetR, uScaleH, uIntensity, uMie;
+    varying vec3 vPos;
+    float hash12(vec2 p){
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
+    void main(){
+      const float ATMO_R = 1.35;
+      const int STEPS = 14;
+      vec3 ro = cameraPosition;
+      vec3 rd = normalize(vPos - ro);
+      vec3 L = normalize(uSunDir);
+
+      // ray vs atmosphere shell
+      float b = dot(ro, rd);
+      float disc = b*b - (dot(ro, ro) - ATMO_R*ATMO_R);
+      if (disc < 0.0) discard;
+      float sd = sqrt(disc);
+      float t0 = -b - sd;
+      float t1 = -b + sd;
+
+      // ray vs planet occluder -> shorten march
+      float dp = b*b - (dot(ro, ro) - uPlanetR*uPlanetR);
+      float tEnd = t1;
+      if (dp > 0.0){
+        float tp = -b - sqrt(dp);
+        if (tp > 0.0) tEnd = min(tEnd, tp);
+      }
+      float tStart = max(t0, 0.0);
+      if (tStart >= tEnd) discard;
+
+      // jittered raymarch with per-sample sun visibility
+      float dt = (tEnd - tStart) / float(STEPS);
+      float t = tStart + dt * hash12(gl_FragCoord.xy);
+      float accum = 0.0;
+      for (int i = 0; i < STEPS; i++){
+        vec3 p = ro + rd * t;
+        float hgt  = length(p) - uPlanetR;
+        float dens = exp(-max(hgt, 0.0) / uScaleH);
+        float bs = dot(p, L);
+        bool shadow = (bs*bs - (dot(p, p) - uPlanetR*uPlanetR) > 0.0) && (bs < 0.0);
+        if (!shadow) accum += dens * dt;
+        t += dt;
+      }
+
+      float mu   = dot(rd, L);
+      float rayl = 0.75 * (1.0 + mu*mu);
+      float mie  = pow(max(mu, 0.0), 14.0) * uMie;
+      vec3 col = accum * uIntensity * (uAtmoCol * rayl + uSunColor * mie);
+      col += uAtmoCol * accum * 0.02; // faint night-side ambient
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
 });
-const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(ATMO, 64, 64), atmoMat);
-atmosphere.renderOrder = 1;
-scene.add(atmosphere);
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(ATMO_R, 96, 64), atmoMat);
+atmo.renderOrder = 3;
+scene.add(atmo);
 
-// ---------------------------------------------------------------------------
-// Procedural re-roll
-// ---------------------------------------------------------------------------
-const rand = (a, b) => a + Math.random() * (b - a);
+/* ============================================================
+   SUN (HDR core + glow sprites)
+============================================================ */
+function makeGlowTexture(){
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(128,128,0,128,128,128);
+  g.addColorStop(0.0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.25,'rgba(255,255,255,0.32)');
+  g.addColorStop(0.6, 'rgba(255,255,255,0.07)');
+  g.addColorStop(1.0, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,256,256);
+  return new THREE.CanvasTexture(c);
+}
+const sunGroup = new THREE.Group();
+const sunMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(2.4, 48, 32),
+  new THREE.ShaderMaterial({
+    uniforms: { uSunColor: { value: cur.sun } },
+    vertexShader:   `void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform vec3 uSunColor; void main(){ gl_FragColor = vec4(uSunColor * 2.4, 1.0); }`,
+  })
+);
+sunGroup.add(sunMesh);
+const glowTex = makeGlowTexture();
+const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 });
+glowMat.color = cur.sun;
+const glow = new THREE.Sprite(glowMat);
+glow.scale.setScalar(34);
+sunGroup.add(glow);
+const coreMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.95 });
+coreMat.color = cur.sun;
+const core = new THREE.Sprite(coreMat);
+core.scale.setScalar(11);
+sunGroup.add(core);
+scene.add(sunGroup);
 
-function generatePlanet() {
-  const seedId = Math.floor(Math.random() * 1e6);
+/* ============================================================
+   STARFIELD
+============================================================ */
+const starCount = 2600;
+const sPos = new Float32Array(starCount * 3);
+const sSize = new Float32Array(starCount);
+const sPhase = new Float32Array(starCount);
+const sCol = new Float32Array(starCount * 3);
+const tmpC = new THREE.Color();
+for (let i = 0; i < starCount; i++){
+  const v = new THREE.Vector3().randomDirection().multiplyScalar(185);
+  sPos.set([v.x, v.y, v.z], i * 3);
+  sSize[i]  = 0.8 + Math.pow(Math.random(), 3) * 2.8;
+  sPhase[i] = Math.random() * Math.PI * 2;
+  tmpC.setHSL(Math.random() < 0.7 ? 0.6 : 0.08, Math.random() * 0.5, 0.55 + Math.random() * 0.4);
+  sCol.set([tmpC.r, tmpC.g, tmpC.b], i * 3);
+}
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+starGeo.setAttribute('aSize',    new THREE.BufferAttribute(sSize, 1));
+starGeo.setAttribute('aPhase',   new THREE.BufferAttribute(sPhase, 1));
+starGeo.setAttribute('aColor',   new THREE.BufferAttribute(sCol, 3));
+const starMat = new THREE.ShaderMaterial({
+  uniforms: { uTime:{value:0}, uPixelRatio:{value:DPR} },
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: /* glsl */`
+    attribute float aSize; attribute float aPhase; attribute vec3 aColor;
+    uniform float uTime, uPixelRatio;
+    varying vec3 vCol; varying float vTw;
+    void main(){
+      vCol = aColor;
+      vTw = 0.72 + 0.28 * sin(uTime * (0.6 + aPhase * 0.35) + aPhase * 7.0);
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_PointSize = aSize * uPixelRatio;
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: /* glsl */`
+    varying vec3 vCol; varying float vTw;
+    void main(){
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.5, 0.08, d);
+      gl_FragColor = vec4(vCol * vTw, a * vTw);
+    }
+  `,
+});
+const stars = new THREE.Points(starGeo, starMat);
+stars.renderOrder = -1;
+scene.add(stars);
 
-  // terrain params
-  planetUniforms.uSeed.value.set(rand(-100, 100), rand(-100, 100), rand(-100, 100));
-  planetUniforms.uNoiseScale.value       = rand(1.2, 2.4);
-  planetUniforms.uAmplitude.value        = rand(0.7, 1.3);
-  planetUniforms.uWaterLevel.value       = rand(-0.05, 0.22);
-  planetUniforms.uMountainStrength.value = rand(0.45, 1.0);
+/* ============================================================
+   POST-PROCESSING (HDR bloom)
+============================================================ */
+const rt = new THREE.WebGLRenderTarget(window.innerWidth * DPR, window.innerHeight * DPR, {
+  type: THREE.HalfFloatType, samples: 4,
+});
+const composer = new EffectComposer(renderer, rt);
+composer.setPixelRatio(DPR);
+composer.setSize(window.innerWidth, window.innerHeight);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.75, 0.62);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
 
-  // adjust occluder radius to sea level
-  const sea = RADIUS + planetUniforms.uWaterLevel.value * planetUniforms.uAmplitude.value;
-  atmoUniforms.uPlanetRadius.value = sea;
-  planetUniforms.uRadius.value     = RADIUS;
+/* ============================================================
+   UI + RE-ROLL LOGIC
+============================================================ */
+const PRE = ['KEPLER','TRAPPIST','GLIESE','HD','PROXIMA','ZETA','TAU','VEGA','CYGNUS','DRACO','LYRA','ALTAI'];
+const SUF = ['b','c','d','e','f','g'];
+const ATMO_TYPES = ['N\u2082 / O\u2082','CO\u2082 / N\u2082','H\u2082 / He','CH\u2084 / N\u2082','Ar / O\u2082','N\u2082 / H\u2082O'];
 
-  // palette
-  const alien = Math.random() < 0.35;
-  const waterHue = alien ? Math.random() : rand(0.52, 0.62);
-  planetUniforms.uDeep.value.setHSL(waterHue, rand(0.6, 0.9), rand(0.10, 0.18));
-  planetUniforms.uShallow.value.setHSL((waterHue + 0.02) % 1, rand(0.5, 0.8), rand(0.32, 0.45));
-  const landHue = alien ? Math.random() : rand(0.20, 0.34);
-  planetUniforms.uSand.value.setHSL(rand(0.09, 0.14), rand(0.4, 0.6), rand(0.55, 0.70));
-  planetUniforms.uGrass.value.setHSL(landHue, rand(0.4, 0.7), rand(0.30, 0.45));
-  planetUniforms.uRock.value.setHSL(rand(0.04, 0.10), rand(0.15, 0.35), rand(0.24, 0.38));
-  planetUniforms.uSnow.value.setHSL(rand(0.5, 0.7), rand(0.0, 0.1), rand(0.86, 0.96));
+function classify(p){
+  const t = [];
+  if (p.landShift < -0.05) t.push('Oceanic');
+  else if (p.landShift > 0.06) t.push('Continental');
+  if (p.mountAmp > 1.35) t.push('Rugged');
+  if (p.iceLat < 0.68) t.push('Glacial');
+  if (!t.length) t.push('Temperate');
+  return t.join(' \u00B7 ');
+}
+function updatePlanetInfo(){
+  const name = PRE[(Math.random()*PRE.length)|0] + '-' + (100 + (Math.random()*900|0)) + SUF[(Math.random()*SUF.length)|0];
+  document.getElementById('pname').textContent = name;
+  document.getElementById('pclass').textContent =
+    classify(target) + '  \u00B7  Atmo ' + ATMO_TYPES[(Math.random()*ATMO_TYPES.length)|0] +
+    '  \u00B7  Peaks \u00D7' + target.mountAmp.toFixed(1);
+}
+function reroll(){
+  target = randomParams();
+  updatePlanetInfo();
+}
+document.getElementById('reroll').addEventListener('click', reroll);
+window.addEventListener('keydown', e => { if (e.key === 'r' || e.key === 'R') reroll(); });
 
-  // atmosphere scatter coefficients (wavelength-based, occasionally alien)
-  const strength = rand(0.8, 1.6);
-  let coeffs;
-  if (Math.random() < 0.30) {
-    coeffs = new THREE.Vector3(rand(0.2, 1.4), rand(0.2, 1.4), rand(0.2, 1.4)).multiplyScalar(strength);
-  } else {
-    const wr = rand(680, 720), wg = rand(540, 600), wb = rand(440, 480);
-    coeffs = new THREE.Vector3(
-      Math.pow(400 / wr, 4), Math.pow(400 / wg, 4), Math.pow(400 / wb, 4)
-    ).multiplyScalar(strength);
-  }
-  atmoUniforms.uScatterCoeffs.value.copy(coeffs);
-  atmoUniforms.uDensityFalloff.value = rand(3.0, 6.0);
+const slider    = document.getElementById('sunSlider');
+const autoSunBox = document.getElementById('autoSun');
+const autoCamBox = document.getElementById('autoCam');
+let sunAngle = parseFloat(slider.value);
+let autoSun  = true;
+slider.addEventListener('input', () => { sunAngle = parseFloat(slider.value); autoSun = false; autoSunBox.checked = false; });
+autoSunBox.addEventListener('change', () => { autoSun = autoSunBox.checked; });
+autoCamBox.addEventListener('change', () => { controls.autoRotate = autoCamBox.checked; });
 
-  // atmosphere tint used on planet rim (normalized hue of coeffs)
-  const atmoTint = coeffs.clone().normalize();
-  planetUniforms.uAtmoColor.value.setRGB(
-    0.3 + atmoTint.x, 0.3 + atmoTint.y, 0.3 + atmoTint.z
-  );
-
-  // sun direction
-  const dir = new THREE.Vector3(rand(-1, 1), rand(-0.35, 0.8), rand(-1, 1)).normalize();
-  planetUniforms.uSunDir.value.copy(dir);
-  atmoUniforms.uSunDir.value = planetUniforms.uSunDir.value;
-  const sunPos = dir.clone().multiplyScalar(320);
-  sunMesh.position.copy(sunPos);
-  sunGlow.position.copy(sunPos);
-
-  document.getElementById('seed').textContent =
-    `SEED #${seedId}${alien ? ' · exotic' : ''}`;
+/* ============================================================
+   PARAMETER MORPHING + MAIN LOOP
+============================================================ */
+function lerpParams(k){
+  for (const key of NUM_KEYS) cur[key] += (target[key] - cur[key]) * k;
+  for (const key of COL_KEYS) cur[key].lerp(target[key], k);
+  cur.seed.lerp(target.seed, k);
+  cur.cloudSeed.lerp(target.cloudSeed, k);
 }
 
-document.getElementById('reroll').addEventListener('click', generatePlanet);
-generatePlanet();
-
-// ---------------------------------------------------------------------------
-// Loop
-// ---------------------------------------------------------------------------
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-
+let cloudRot = 0;
 const clock = new THREE.Clock();
-function animate() {
+updatePlanetInfo();
+
+function animate(){
   requestAnimationFrame(animate);
-  const dt = clock.getDelta();
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t  = clock.elapsedTime;
 
-  planet.rotation.y += dt * 0.05;
+  // smooth morph toward the re-rolled planet
+  lerpParams(1 - Math.exp(-dt * 2.0));
+
+  // dynamic sun orbit
+  if (autoSun){ sunAngle = (sunAngle + dt * 0.06) % (Math.PI * 2); slider.value = sunAngle; }
+  sunDir.set(Math.cos(sunAngle), 0.38 * Math.sin(sunAngle * 0.9 + 0.7), Math.sin(sunAngle)).normalize();
+  sunGroup.position.copy(sunDir).multiplyScalar(46);
+
+  // drifting clouds
+  cloudRot += dt * 0.008;
+  clouds.rotation.y = cloudRot;
+
+  // scalar uniforms (colors & vectors update automatically by reference)
+  const P = planetMat.uniforms;
+  P.uAmp.value = cur.amp;           P.uFreq.value = cur.freq;
+  P.uMountAmp.value = cur.mountAmp; P.uContFreq.value = cur.contFreq;
+  P.uLandShift.value = cur.landShift;
+  P.uSnowLine.value = cur.snowLine; P.uIceLat.value = cur.iceLat;
+  P.uBump.value = cur.bump;
+  P.uCloudFreq.value = cur.cloudFreq; P.uCover.value = cur.cover;
+  P.uCloudRot.value = cloudRot;       P.uTime.value = t;
+
+  const C = cloudMat.uniforms;
+  C.uCloudFreq.value = cur.cloudFreq; C.uCover.value = cur.cover;
+  C.uTime.value = t;                  C.uOpacity.value = cur.cloudOpacity;
+  C.uCloudR.value = 1.0 + cur.amp * 0.9 + 0.035;
+
+  const A = atmoMat.uniforms;
+  A.uPlanetR.value   = 1.0 + cur.amp * 0.5;
+  A.uScaleH.value    = cur.atmoH;
+  A.uIntensity.value = cur.atmoIntensity;
+  A.uMie.value       = cur.mie;
+
+  starMat.uniforms.uTime.value = t;
+
   controls.update();
-
-  planetUniforms.uCameraPos.value.copy(camera.position);
-  atmoUniforms.uCameraPos.value.copy(camera.position);
-
-  renderer.render(scene, camera);
+  composer.render();
 }
 animate();
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+});
 </script>
 </body>
 </html>
+
